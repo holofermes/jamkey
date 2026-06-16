@@ -15,14 +15,25 @@ hann window → radix-2 FFT → spectral peaks → HPCP (12-bin chroma) → key-
 
 ```bash
 make
+
+# whole-file detection
 ./build/jamkey file song.wav
 ./build/jamkey file song.wav --json
+
+# live rolling detection from the microphone (Ctrl-C to stop)
+./build/jamkey mic --window 24 --hop 2
+
+# rolling detection simulated by streaming a file in hops (no mic needed)
+./build/jamkey stream song.wav --window 24 --hop 2
 ```
 
 ```
 $ ./build/jamkey file song.wav
 F# minor   confidence 0.33   alt: A major, C# minor
 ```
+
+`mic` and `stream` integrate over `--window` seconds but print every `--hop` seconds,
+with `--hysteresis` so the shown key stays steady.
 
 ## Library API
 
@@ -76,5 +87,8 @@ and prefer a longer streaming window for stability.
 
 ## License
 
-MIT — see `LICENSE`. Uses the Albrecht–Shanahan and Sha'ath key profiles (published
-research). Independent implementation; contains no third-party code.
+MIT — see `LICENSE`. The **core engine** (`core/`) is an independent implementation with
+no third-party code; it uses the Albrecht–Shanahan and Sha'ath key profiles (published
+research). The CLI vendors **miniaudio** (`apps/cli/vendor/miniaudio.h`, public-domain /
+MIT-0) for microphone capture — permissive and compatible. The library itself depends on
+nothing but the C math library.
