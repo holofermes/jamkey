@@ -44,12 +44,17 @@ Pipe your sound server's output into `jamkey stream -` (raw PCM, so the `--forma
 must match what the source emits).
 
 **Linux / PipeWire** — capture the monitor of your output sink (`wpctl status` shows
-the `*` default sink and its id):
+the `*` default sink and its id). The `-P stream.capture.sink=true` is essential:
+without it, targeting a sink falls back to your **microphone**.
 
 ```bash
-pw-record --target <sink-id-or-name> --rate 44100 --channels 1 --format s16 - \
+pw-record --target <sink-id-or-name> -P stream.capture.sink=true \
+  --rate 44100 --channels 1 --format s16 - \
   | ./build/jamkey stream -
 ```
+
+Verify it's the speakers and not the mic: while it runs, `pw-link -l` should show
+`pw-record` fed by `...:monitor_FL/FR`, not by your mic's `capture_MONO`.
 
 **Linux / PulseAudio** — `parec --format=s16le --rate=44100 --channels=1 -d <sink>.monitor | ./build/jamkey stream -`.
 **macOS** — route output through a loopback device (BlackHole/Loopback) and use `jamkey mic`.
