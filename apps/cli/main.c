@@ -59,6 +59,26 @@ static float flag_float(int argc, char **argv, const char *name, float fallback)
     return fallback;
 }
 
+static int flag_int(int argc, char **argv, const char *name, int fallback) {
+    int i;
+    for (i = 0; i < argc - 1; ++i) {
+        if (strcmp(argv[i], name) == 0) {
+            return atoi(argv[i + 1]);
+        }
+    }
+    return fallback;
+}
+
+static const char *flag_str(int argc, char **argv, const char *name, const char *fallback) {
+    int i;
+    for (i = 0; i < argc - 1; ++i) {
+        if (strcmp(argv[i], name) == 0) {
+            return argv[i + 1];
+        }
+    }
+    return fallback;
+}
+
 static int cmd_file(const char *path, int as_json) {
     float *samples = NULL;
     size_t count = 0;
@@ -111,6 +131,62 @@ static int cmd_stream(const char *path, float window_s, float hop_s, float hyst,
     return 0;
 }
 
+static int parse_format(const char *s, int *bits, int *fmt) {
+    if (strcmp(s, "s16") == 0) { *bits = 16; *fmt = 1; return 0; }
+    if (strcmp(s, "s24") == 0) { *bits = 24; *fmt = 1; return 0; }
+    if (strcmp(s, "f32") == 0) { *bits = 32; *fmt = 3; return 0; }
+    return -1;
+}
+
+/* Rolling detection from RAW interleaved PCM on stdin. Format is given by flags because
+ * a pipe has no header (e.g. `pw-record ... - | jamkey stream -`). */
+static int cmd_stream_stdin(int rate, int channels, const char *fmtstr,
+                            float window_s, float hop_s, float hyst, int as_json) {
+    int sr = rate, bits = 0, fmt = 0;
+    size_t hop_n, bytes_per_frame;
+    unsigned char *raw;
+    float *mono;
+    JamKeyConfig config;
+    JamKeyStream stream;
+    JamKeyResult result;
+
+    if (channels < 1 || rate <= 0 || parse_format(fmtstr, &bits, &fmt) != 0) {
+        fprintf(stderr, "jamkey: stdin needs --rate N --channels N --format s16|s24|f32\n");
+        return 1;
+    }
+    config = jamkey_default_config(sr);
+    jamkey_stream_init(&stream, &config, window_s, hyst);
+    hop_n = (size_t)(hop_s * (float)sr);
+    if (hop_n < 1) {
+        hop_n = 1;
+    }
+    bytes_per_frame = (size_t)(bits / 8) * (size_t)channels;
+    if (bytes_per_frame == 0) {
+        fprintf(stderr, "jamkey: unsupported WAV format on stdin\n");
+        return 1;
+    }
+    raw = (unsigned char *)malloc(hop_n * bytes_per_frame);
+    mono = (float *)malloc(hop_n * sizeof(float));
+    if (!raw || !mono) {
+        free(raw);
+        free(mono);
+        return 1;
+    }
+    for (;;) {
+        size_t got = fread(raw, bytes_per_frame, hop_n, stdin);
+        if (got == 0) {
+            break;
+        }
+        jamkey_wav_to_mono(raw, got, channels, bits, fmt, mono);
+        if (jamkey_stream_push(&stream, mono, got, &result) == JAMKEY_OK) {
+            print_result(&result, as_json);
+        }
+    }
+    free(raw);
+    free(mono);
+    return 0;
+}
+
 /* Live rolling detection from the microphone. */
 typedef struct MicCtx {
     JamKeyStream stream;
@@ -150,6 +226,11 @@ static void usage(void) {
             "      detect the key of a whole file\n"
             "  jamkey stream <path.wav> [--window 24] [--hop 2] [--json]\n"
             "      rolling detection, simulated by streaming the file in hops\n"
+            "  jamkey stream - [--rate 44100] [--channels 1] [--format s16] [--window 24] [--hop 2]\n"
+            "      rolling detection from RAW PCM on stdin (format s16|s24|f32)\n"
+            "      e.g. system audio on PipeWire:\n"
+            "        pw-record --target <sink> --rate 44100 --channels 1 --format s16 - \\\n"
+            "          | jamkey stream -\n"
             "  jamkey mic [--window 24] [--hop 2] [--json]\n"
             "      rolling detection from the microphone (Ctrl-C to stop)\n"
             "\n"
@@ -168,6 +249,12 @@ int main(int argc, char **argv) {
         return cmd_file(argv[2], as_json);
     }
     if (argc >= 3 && strcmp(argv[1], "stream") == 0) {
+        if (strcmp(argv[2], "-") == 0) {
+            int rate = flag_int(argc, argv, "--rate", 44100);
+            int channels = flag_int(argc, argv, "--channels", 1);
+            const char *fmt = flag_str(argc, argv, "--format", "s16");
+            return cmd_stream_stdin(rate, channels, fmt, window_s, hop_s, hyst, as_json);
+        }
         return cmd_stream(argv[2], window_s, hop_s, hyst, as_json);
     }
     if (argc >= 2 && strcmp(argv[1], "mic") == 0) {

@@ -25,6 +25,9 @@ make
 
 # rolling detection simulated by streaming a file in hops (no mic needed)
 ./build/jamkey stream song.wav --window 24 --hop 2
+
+# rolling detection from RAW PCM on stdin (format set by flags)
+some-source | ./build/jamkey stream - --rate 44100 --channels 1 --format s16
 ```
 
 ```
@@ -34,6 +37,22 @@ F# minor   confidence 0.33   alt: A major, C# minor
 
 `mic` and `stream` integrate over `--window` seconds but print every `--hop` seconds,
 with `--hysteresis` so the shown key stays steady.
+
+### Capturing system audio (what's playing through your speakers)
+
+Pipe your sound server's output into `jamkey stream -` (raw PCM, so the `--format`
+must match what the source emits).
+
+**Linux / PipeWire** — capture the monitor of your output sink (`wpctl status` shows
+the `*` default sink and its id):
+
+```bash
+pw-record --target <sink-id-or-name> --rate 44100 --channels 1 --format s16 - \
+  | ./build/jamkey stream -
+```
+
+**Linux / PulseAudio** — `parec --format=s16le --rate=44100 --channels=1 -d <sink>.monitor | ./build/jamkey stream -`.
+**macOS** — route output through a loopback device (BlackHole/Loopback) and use `jamkey mic`.
 
 ## Library API
 
