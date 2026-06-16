@@ -1,0 +1,80 @@
+# jamkey
+
+Real-time musical **key detection** — point it at music and get the key (e.g. `F# minor`).
+
+A dependency-free **C99 engine**: mono float samples in, a 24-class key (12 tonics ×
+major/minor) out. No heap allocation, no file I/O, no platform dependencies in the core
+— the same code runs as a desktop CLI, in WebAssembly, and on a microcontroller. MIT
+licensed, clean-room (not a port of any GPL library).
+
+```
+hann window → radix-2 FFT → spectral peaks → HPCP (12-bin chroma) → key-profile match
+```
+
+## Build & run
+
+```bash
+make
+./build/jamkey file song.wav
+./build/jamkey file song.wav --json
+```
+
+```
+$ ./build/jamkey file song.wav
+F# minor   confidence 0.33   alt: A major, C# minor
+```
+
+## Library API
+
+The whole engine is `core/jamkey.h` + `core/jamkey.c` — two files you can drop into any
+project. No dependencies beyond the C math library.
+
+```c
+#include "jamkey.h"
+
+JamKeyConfig cfg = jamkey_default_config(44100);
+JamKeyResult r;
+if (jamkey_detect(samples, sample_count, &cfg, &r) == JAMKEY_OK) {
+    printf("%s\n", r.label);   /* "F# minor" */
+}
+```
+
+### Streaming (rolling accumulator)
+
+For live input, integrate over a long window but update continuously, with hysteresis so
+the reported key doesn't flicker. O(1) state per update — ideal for MCU/live use.
+
+```c
+JamKeyStream s;
+jamkey_stream_init(&s, &cfg, /*integration_seconds=*/24.0f, /*hysteresis=*/0.05f);
+for (;;) {
+    /* feed each new hop of audio as it arrives */
+    if (jamkey_stream_push(&s, hop_samples, hop_count, &r) == JAMKEY_OK) {
+        show(r.label);
+    }
+}
+```
+
+## Layout
+
+```
+core/        the engine — pure C99, zero deps (jamkey.h + jamkey.c)
+apps/cli/    the `jamkey` native binary (tiny WAV reader; mic via the stream API)
+apps/wasm/   WebAssembly target (emscripten) — planned
+apps/mcu/    microcontroller reference glue (I2S/ADC + display) — planned
+eval/        ground-truth accuracy harness (dev only)
+test/        synthetic known-key fixtures + `make test`
+```
+
+## Accuracy
+
+Key detection is inherently bounded — the whole field plateaus in the mid-70s
+MIREX-weighted accuracy, and ambiguous/short/noisy material is genuinely hard. jamkey is
+a fast, embeddable template detector in that tier: right most of the time, often
+musically-close (relative/fifth) when wrong. Treat it as a jamming aid, not an oracle —
+and prefer a longer streaming window for stability.
+
+## License
+
+MIT — see `LICENSE`. Uses the Albrecht–Shanahan and Sha'ath key profiles (published
+research). Independent implementation; contains no third-party code.
