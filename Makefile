@@ -1,9 +1,8 @@
 CC      ?= cc
-# Strict flags for our own code; the engine stays warning-clean.
+# our code
 STRICT  := -O2 -std=c99 -Wall -Wextra -pedantic -Icore -Iapps/cli
-# Relaxed flags for the vendored miniaudio translation unit (third-party, needs POSIX).
+# miniaudio
 RELAXED := -O2 -Icore -Iapps/cli
-# miniaudio dlopens ALSA/PulseAudio at runtime, so only pthread/dl/m are linked.
 LDLIBS  ?= -lm -lpthread -ldl
 
 BUILD := build

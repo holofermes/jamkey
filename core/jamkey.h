@@ -1,13 +1,11 @@
 /*
- * jamkey — real-time musical key detection.
+ * jamkey: real-time musical key detection.
  *
- * A dependency-free C99 engine: mono float samples in, a 24-class key
- * (12 tonics x major/minor) out. No heap allocation, no file I/O, no platform
- * dependencies — the same core runs on a desktop CLI, in WebAssembly, and on a
- * microcontroller.
+ * Mono float samples in, a 24-class key (12 tonics, major/minor) out. C99, no
+ * heap allocation, no file I/O, depends only on libm.
  *
- * Pipeline: hann window -> radix-2 FFT -> magnitude spectrum -> spectral peaks
- * -> HPCP (12-bin chroma) -> key-profile template match.
+ * Pipeline: hann window, radix-2 FFT, magnitude spectrum, spectral peaks,
+ * HPCP (12-bin chroma), key-profile template match.
  *
  * SPDX-License-Identifier: MIT
  */

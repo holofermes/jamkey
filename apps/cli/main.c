@@ -219,7 +219,7 @@ static int cmd_mic(float window_s, float hop_s, float hyst, int as_json) {
 
 static void usage(void) {
     fprintf(stderr,
-            "jamkey - real-time musical key detection\n"
+            "jamkey: real-time musical key detection\n"
             "\n"
             "usage:\n"
             "  jamkey file <path.wav> [--json]\n"
